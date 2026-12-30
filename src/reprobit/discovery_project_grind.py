@@ -36,7 +36,7 @@ from reprobit.schema import (
 )
 from reprobit.secure_path_contracts import SecurePathError, canonical_relative_path
 from reprobit.state import KeepWorkspace, RunArena
-from reprobit.strict_json import JsonValue, canonical_json
+from reprobit.strict_json import JsonValue, document_json
 
 _MAX_REFERENCE_ENTRIES = 4_096
 _MAX_REFERENCE_OBJECTS = 64
@@ -523,7 +523,7 @@ def run_project_auto_grind(
             ),
             start=1,
         ):
-            plan_path.write_bytes(canonical_json(plan))
+            plan_path.write_bytes(document_json(plan))
             item_start = completed
 
             def item_progress(

@@ -30,7 +30,7 @@ from reprobit.schema import (
     SourceManifestDocument,
     ToolchainLock,
 )
-from reprobit.strict_json import canonical_json, strict_load
+from reprobit.strict_json import canonical_json, document_json, strict_load
 from reprobit.transactions import CASTransaction
 
 if TYPE_CHECKING:
@@ -335,7 +335,7 @@ def record_cmake_graph(
         }
     )
     graph_relative = relative_output(root, spec.layout.producer_graph)
-    graph_data = canonical_json(graph)
+    graph_data = document_json(graph)
     snapshot = _validation_snapshot(root, spec, graph_data)
     base_bundle = validate_project_files(snapshot.files)
     translation_units = None

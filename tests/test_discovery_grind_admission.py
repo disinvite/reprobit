@@ -24,7 +24,7 @@ from reprobit.schema import (
     ProofDocument,
 )
 from reprobit.staged_project import ProjectFileSnapshot
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import canonical_json, document_json
 from reprobit.transactions import TransactionConflict
 
 
@@ -337,10 +337,10 @@ def test_publication_conflict_never_partially_writes_authority(
 
     for relative, payload in expected_after_conflict.items():
         assert root.joinpath(*relative.split("/")).read_bytes() == payload
-    assert root.joinpath(*intervention_relative.split("/")).read_bytes() != canonical_json(
+    assert root.joinpath(*intervention_relative.split("/")).read_bytes() != document_json(
         new_interventions
     )
-    assert root.joinpath(*proof_relative.split("/")).read_bytes() != canonical_json(new_proofs)
+    assert root.joinpath(*proof_relative.split("/")).read_bytes() != document_json(new_proofs)
     transaction_root = root / ".reprobit-transactions"
     assert not any(path.is_dir() for path in transaction_root.iterdir())
 

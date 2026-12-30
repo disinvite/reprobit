@@ -58,7 +58,7 @@ from reprobit.schema import (
     ProofDocument,
 )
 from reprobit.staged_project import ProjectFileSnapshot
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import canonical_json, document_json
 from reprobit.transactions import CASTransaction
 
 
@@ -164,8 +164,8 @@ def _write_staged_documents(
     proof_path = staged_root.joinpath(
         *PurePosixPath(_relative(context.root, context.proof_path)).parts
     )
-    intervention_path.write_bytes(canonical_json(interventions))
-    proof_path.write_bytes(canonical_json(proofs))
+    intervention_path.write_bytes(document_json(interventions))
+    proof_path.write_bytes(document_json(proofs))
 
 
 def _state_shape(state: DeclarationState) -> tuple[int, int]:
@@ -278,12 +278,12 @@ def _publish_solution(
     transaction = CASTransaction(project_root)
     transaction.write(
         intervention_relative,
-        canonical_json(interventions),
+        document_json(interventions),
         expected_sha256=by_path[intervention_relative].digest.value,
     )
     transaction.write(
         proof_relative,
-        canonical_json(proofs),
+        document_json(proofs),
         expected_sha256=by_path[proof_relative].digest.value,
     )
     mutable_paths = frozenset({intervention_relative, proof_relative})

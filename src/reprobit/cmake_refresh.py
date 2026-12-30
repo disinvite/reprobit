@@ -40,7 +40,7 @@ from reprobit.source_lock import SourceLockError, receipt_source_input
 from reprobit.source_lock_workflow import SourceLockPlan
 from reprobit.staged_project import ProjectFileSnapshot, StagedProject
 from reprobit.state import KeepWorkspace, report_publication_lease
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import document_json
 from reprobit.transactions import CASTransaction, TransactionResult
 
 if TYPE_CHECKING:
@@ -294,7 +294,7 @@ def prepare_cmake_refresh_authority(root: Path) -> tuple[SavedTranslationUnitAut
     transaction = CASTransaction(root)
     transaction.write(
         bundle.spec.layout.build_plan,
-        canonical_json(temporary_plan),
+        document_json(temporary_plan),
         expected_sha256=Digest.from_path(
             safe_project_path(root, bundle.spec.layout.build_plan)
         ).value,
@@ -364,7 +364,7 @@ def restore_compatible_translation_unit_authority(
         plan_path = safe_project_path(root, bundle.spec.layout.build_plan)
         transaction.write(
             bundle.spec.layout.build_plan,
-            canonical_json(restored_plan),
+            document_json(restored_plan),
             expected_sha256=Digest.from_path(plan_path).value,
         )
     for unit_id in sorted(restorable_ids, key=lambda value: (value.casefold(), value)):

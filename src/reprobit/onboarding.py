@@ -23,7 +23,7 @@ from reprobit.project_loader import load_project
 from reprobit.project_readiness import inspect_project_readiness, render_project_readiness
 from reprobit.schema import SourceManifestDocument
 from reprobit.schema import ToolchainLock as SchemaToolchainLock
-from reprobit.strict_json import canonical_json, strict_load
+from reprobit.strict_json import canonical_json, document_json, strict_load
 from reprobit.toolchains import (
     MSVC_42,
     ClassicMSVCToolchain,
@@ -122,7 +122,7 @@ def _create_project_lock(
     document = installation.create_lock(include_trees=True, runtime_paths=runtime_paths)
     relative = lock_path.relative_to(root)
     transaction = CASTransaction(root)
-    transaction.write(relative, canonical_json(document), expected_sha256=None)
+    transaction.write(relative, document_json(document), expected_sha256=None)
     transaction.commit()
     return document
 
@@ -312,7 +312,7 @@ def command_toolchain_lock(args: argparse.Namespace, output: CLIOutput) -> int:
             include_trees=True,
             runtime_paths=args.runtime_file,
         )
-    data = canonical_json(document)
+    data = document_json(document)
     default_output = (
         spec.toolchain.lock_file if spec is not None else "reprobit/toolchain.lock.json"
     )

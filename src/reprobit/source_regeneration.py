@@ -39,7 +39,7 @@ from reprobit.schema import (
     SourceManifestDocument,
 )
 from reprobit.source_lock import SourceLockError, receipt_source_input
-from reprobit.strict_json import canonical_json, strict_loads
+from reprobit.strict_json import canonical_json, document_json, strict_loads
 from reprobit.transactions import CASTransaction, TransactionResult
 
 PREIMAGE_HISTORY_DEPTH = 64
@@ -355,7 +355,7 @@ def plan_source_regeneration(
     return RegenerationPlan(
         changes=changes,
         documents=MappingProxyType(
-            {name: canonical_json(documents[name]) for name in derived.updated_documents}
+            {name: document_json(documents[name]) for name in derived.updated_documents}
         ),
         document_preimages=MappingProxyType(dict(document_preimages)),
         control_preimages=MappingProxyType(control_preimages),

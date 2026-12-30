@@ -23,7 +23,7 @@ from reprobit.schema import (
     ProjectSpec,
     ProofDocument,
 )
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import canonical_json, document_json
 from reprobit.transactions import CASTransaction
 
 
@@ -1010,7 +1010,7 @@ def apply_classic_authority_edits(
         )
         transaction.write(
             relative,
-            canonical_json(intervention_candidate),
+            document_json(intervention_candidate),
             expected_sha256=digest,
         )
         changed_paths.append(relative)
@@ -1093,7 +1093,7 @@ def apply_classic_authority_edits(
                 "expected_observations": tuple(receipt_values),
             }
         )
-        transaction.write(relative, canonical_json(proof_candidate), expected_sha256=digest)
+        transaction.write(relative, document_json(proof_candidate), expected_sha256=digest)
         changed_paths.append(relative)
 
     unplaced_interventions = sorted(set(added_ids) - placed_interventions, key=str.casefold)

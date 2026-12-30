@@ -56,6 +56,7 @@ from reprobit.strict_json import (
     NonFiniteNumberError,
     StrictJSONError,
     canonical_json,
+    document_json,
     strict_load_bytes,
     strict_loads,
 )
@@ -768,6 +769,9 @@ def test_strict_json_rejects_ambiguous_documents() -> None:
     with pytest.raises(NonFiniteNumberError, match="non-finite"):
         strict_loads('{"seconds":NaN}')
     assert canonical_json({"z": 1, "a": [2, 3]}) == b'{"a":[2,3],"z":1}\n'
+    assert document_json({"z": 1, "a": [2, 3]}) == (
+        b'{\n  "a": [\n    2,\n    3\n  ],\n  "z": 1\n}\n'
+    )
 
 
 def test_strict_load_bytes_gates_the_file_and_returns_its_own_bytes(tmp_path: Path) -> None:

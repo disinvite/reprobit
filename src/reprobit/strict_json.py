@@ -134,7 +134,11 @@ def _jsonable(value: Any) -> JsonValue:
 
 
 def canonical_json(value: Any) -> bytes:
-    """Return stable UTF-8 JSON bytes with one trailing newline."""
+    """Return stable compact UTF-8 JSON bytes with one trailing newline.
+
+    Recorded digests are computed over these bytes, so changing this layout
+    invalidates them. Use :func:`document_json` for files people read and diff.
+    """
 
     normalized = _jsonable(value)
     encoded = json.dumps(
@@ -147,6 +151,19 @@ def canonical_json(value: Any) -> bytes:
     return (encoded + "\n").encode("utf-8")
 
 
+def document_json(value: Any) -> bytes:
+    """Return the indented form of :func:`canonical_json` for committed project files."""
+
+    encoded = json.dumps(
+        _jsonable(value),
+        ensure_ascii=False,
+        allow_nan=False,
+        indent=2,
+        sort_keys=True,
+    )
+    return (encoded + "\n").encode("utf-8")
+
+
 __all__ = [
     "DuplicateKeyError",
     "JsonScalar",
@@ -154,6 +171,7 @@ __all__ = [
     "NonFiniteNumberError",
     "StrictJSONError",
     "canonical_json",
+    "document_json",
     "strict_load",
     "strict_load_bytes",
     "strict_loads",

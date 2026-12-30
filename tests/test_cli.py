@@ -149,7 +149,7 @@ from reprobit.source_regeneration import (
     plan_source_regeneration,
 )
 from reprobit.state import KeepWorkspace, RunArena
-from reprobit.strict_json import canonical_json, strict_load
+from reprobit.strict_json import canonical_json, document_json, strict_load
 from reprobit.toolchains import MSVC_42, TOOLCHAIN_PROFILES, profile_source_pins_for_paths
 from reprobit.transactions import CASTransaction, TransactionConflict, TransactionResult
 
@@ -2113,7 +2113,7 @@ def _complete_translation_unit_project(root: Path) -> tuple[str, Digest]:
         ("notes.txt", "reprobit.toml", "src/unit.cpp"),
         spec=spec,
     )
-    (root / spec.layout.source_manifest).write_bytes(canonical_json(manifest))
+    (root / spec.layout.source_manifest).write_bytes(document_json(manifest))
     source_digest = Digest.from_bytes(source.read_bytes())
     unit_id = "tu.program.unit"
     plan = BuildPlanDocument(
@@ -2138,7 +2138,7 @@ def _complete_translation_unit_project(root: Path) -> tuple[str, Digest]:
             ),
         ),
     )
-    (root / spec.layout.build_plan).write_bytes(canonical_json(plan))
+    (root / spec.layout.build_plan).write_bytes(document_json(plan))
     unit_document = InterventionDocument(
         schema_version=3,
         target_id="program",
@@ -2149,7 +2149,7 @@ def _complete_translation_unit_project(root: Path) -> tuple[str, Digest]:
     )
     unit_path = root / spec.layout.interventions / "unit.json"
     unit_path.parent.mkdir(parents=True, exist_ok=True)
-    unit_path.write_bytes(canonical_json(unit_document))
+    unit_path.write_bytes(document_json(unit_document))
     load_project_tree(root)
     return unit_id, source_digest
 

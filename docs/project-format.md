@@ -33,7 +33,9 @@ treated as current-run provenance or certificates.
 
 Unknown keys, duplicate JSON keys or IDs, dangling references, cycles, stale proof inputs, and
 arbitrary payload fields are errors. File ordering never has semantic meaning; shards are loaded
-in stable ID order and committed to one canonical model digest.
+in stable ID order and committed to one canonical model digest. ReproBit writes these files with
+two-space indentation and sorted keys so they can be diffed. Digests of the parsed documents use
+a separate compact encoding, so whitespace in the files does not affect them.
 
 The entry point selects one locked toolchain profile, an exact DOS logical-path profile, a build
 adapter, an authenticity policy, and target artifact/reference-binary pairs. The schema calls the

@@ -50,7 +50,7 @@ from reprobit.project_execution import (
 )
 from reprobit.project_loader import load_project_tree
 from reprobit.state import KeepWorkspace
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import document_json
 from reprobit.transactions import CASTransaction
 
 if TYPE_CHECKING:
@@ -103,7 +103,7 @@ def command_discover_grind_init(args: argparse.Namespace, output: CLIOutput) -> 
     if destination.suffix.casefold() != ".json":
         raise CLIError("project discovery plan must end in .json")
     transaction = CASTransaction(root)
-    transaction.write(destination, canonical_json(plan), expected_sha256=None)
+    transaction.write(destination, document_json(plan), expected_sha256=None)
     result = transaction.commit()
     states = len(enumerate_declaration_states(plan.plan))
     next_step = NextStep(

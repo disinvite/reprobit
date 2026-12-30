@@ -26,7 +26,7 @@ from reprobit.schema import (
     ProjectSpec,
     ProofDocument,
 )
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import canonical_json, document_json
 from reprobit.transactions import CASTransaction
 
 _SOURCE_OVERLAY_FAMILY = "source_overlay_graph"
@@ -201,7 +201,7 @@ def apply_translation_unit_admissions(
     transaction = CASTransaction(root)
     changed: list[str] = []
     transaction.write(
-        plan_relative, canonical_json(updated), expected_sha256=Digest.from_bytes(payload).value
+        plan_relative, document_json(updated), expected_sha256=Digest.from_bytes(payload).value
     )
     changed.append(plan_relative)
     for unit in unit_tuple:
@@ -216,7 +216,7 @@ def apply_translation_unit_admissions(
                 )
         transaction.write(
             intervention_relative,
-            canonical_json(
+            document_json(
                 InterventionDocument(
                     schema_version=3,
                     target_id=unit.target_id,
@@ -230,7 +230,7 @@ def apply_translation_unit_admissions(
         )
         transaction.write(
             proof_relative,
-            canonical_json(
+            document_json(
                 ProofDocument(
                     schema_version=3, target_id=unit.target_id, translation_unit_id=unit.id
                 )

@@ -37,7 +37,7 @@ from reprobit.schema import (
     SourceManifestDocument,
     source_manifest_digest,
 )
-from reprobit.strict_json import canonical_json, strict_load
+from reprobit.strict_json import canonical_json, document_json, strict_load
 from reprobit.transactions import CASTransaction, TransactionResult
 
 if TYPE_CHECKING:
@@ -571,13 +571,13 @@ def apply_source_lock(
     transaction = CASTransaction(plan.root)
     transaction.write(
         spec.layout.source_manifest,
-        canonical_json(plan.document),
+        document_json(plan.document),
         expected_sha256=preimages[spec.layout.source_manifest],
     )
     if plan.build_plan is not None:
         transaction.write(
             spec.layout.build_plan,
-            canonical_json(plan.build_plan),
+            document_json(plan.build_plan),
             expected_sha256=preimages[spec.layout.build_plan],
         )
     else:

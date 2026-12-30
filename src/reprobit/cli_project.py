@@ -60,7 +60,7 @@ from reprobit.source_lock_workflow import (
 from reprobit.source_lock_workflow import (
     plan_source_lock as plan_source_lock,
 )
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import document_json
 from reprobit.transactions import CASTransaction
 
 
@@ -222,7 +222,7 @@ def command_init(args: argparse.Namespace, output: CLIOutput) -> int:
     transaction.write("reprobit.toml", project_data, expected_sha256=None)
     transaction.write(
         spec.layout.source_manifest,
-        canonical_json(initial_manifest),
+        document_json(initial_manifest),
         expected_sha256=None,
     )
     gitignore = _updated_gitignore(root)

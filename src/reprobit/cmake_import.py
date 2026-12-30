@@ -26,7 +26,7 @@ from reprobit.schema import (
     source_manifest_digest,
 )
 from reprobit.secure_paths import digest_relative_file, read_relative_file
-from reprobit.strict_json import canonical_json
+from reprobit.strict_json import canonical_json, document_json
 from reprobit.transactions import CASTransaction
 
 
@@ -170,7 +170,7 @@ def scaffold_cmake_authority(
         archives=(),
         target_gates=_target_gates(spec, target_declarations),
     )
-    files: dict[Path, bytes] = {relative_output(root, spec.layout.build_plan): canonical_json(plan)}
+    files: dict[Path, bytes] = {relative_output(root, spec.layout.build_plan): document_json(plan)}
     reference_digests: dict[str, str] = {}
     for target in spec.targets:
         try:
@@ -185,13 +185,13 @@ def scaffold_cmake_authority(
         intervention_path = PurePosixPath(spec.layout.interventions) / f"{target.id}.json"
         proof_path = PurePosixPath(spec.layout.proofs) / f"{target.id}.json"
         oracle_path = PurePosixPath(spec.layout.oracles) / f"{target.id}.json"
-        files[Path(*intervention_path.parts)] = canonical_json(
+        files[Path(*intervention_path.parts)] = document_json(
             InterventionDocument(schema_version=3, target_id=target.id)
         )
-        files[Path(*proof_path.parts)] = canonical_json(
+        files[Path(*proof_path.parts)] = document_json(
             ProofDocument(schema_version=3, target_id=target.id)
         )
-        files[Path(*oracle_path.parts)] = canonical_json(
+        files[Path(*oracle_path.parts)] = document_json(
             OracleDocument(
                 schema_version=3,
                 target_id=target.id,
@@ -345,7 +345,7 @@ def imported_translation_unit_authority(
     plan_data["translation_units"] = tuple(units)
     updated_plan = BuildPlanDocument.model_validate(plan_data)
     plan_relative = PurePosixPath(bundle.spec.layout.build_plan.replace("\\", "/"))
-    files: dict[PurePosixPath, bytes] = {plan_relative: canonical_json(updated_plan)}
+    files: dict[PurePosixPath, bytes] = {plan_relative: document_json(updated_plan)}
     for unit in units:
         intervention = PurePosixPath(bundle.spec.layout.interventions) / f"{unit.id}.json"
         proof = PurePosixPath(bundle.spec.layout.proofs) / f"{unit.id}.json"
@@ -356,7 +356,7 @@ def imported_translation_unit_authority(
                     "CMake import will not replace an existing TU authority file: "
                     f"{relative.as_posix()}"
                 )
-        files[intervention] = canonical_json(
+        files[intervention] = document_json(
             InterventionDocument(
                 schema_version=3,
                 target_id=unit.target_id,
@@ -366,7 +366,7 @@ def imported_translation_unit_authority(
                 build_target=unit.build_target,
             )
         )
-        files[proof] = canonical_json(
+        files[proof] = document_json(
             ProofDocument(
                 schema_version=3,
                 target_id=unit.target_id,

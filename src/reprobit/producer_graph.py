@@ -21,7 +21,7 @@ from pydantic import Field, field_validator, model_validator
 
 from reprobit.model import BuildTarget, Digest, Identifier, StrictModel
 from reprobit.secure_path_contracts import SecurePathError, canonical_relative_path
-from reprobit.strict_json import canonical_json, strict_load_bytes
+from reprobit.strict_json import canonical_json, document_json, strict_load_bytes
 
 _MARKERS = ("${SOURCE}", "${BUILD}", "${TOOLCHAIN}")
 _REFERENCE_KINDS = frozenset(
@@ -938,7 +938,7 @@ def write_producer_graph(path: Path, graph: ProducerGraphDocument) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(f".{destination.name}.tmp-{os.getpid()}")
     try:
-        temporary.write_bytes(canonical_json(graph))
+        temporary.write_bytes(document_json(graph))
         os.replace(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)

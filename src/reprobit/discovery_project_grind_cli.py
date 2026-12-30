@@ -41,7 +41,7 @@ from reprobit.discovery_project_grind import (
 from reprobit.discovery_project_grind_report import render_project_auto_grind_report_html
 from reprobit.project_loader import load_project
 from reprobit.state import report_publication_lease
-from reprobit.strict_json import JsonValue, canonical_json
+from reprobit.strict_json import JsonValue, canonical_json, document_json
 from reprobit.transactions import CASTransaction
 
 
@@ -184,7 +184,7 @@ def _publish_project_grind_outcome(
         cold_json=directory / "cold" / f"{stem}-verification.json",
         cold_html=directory / "cold" / f"{stem}-verification.html",
     )
-    extra_files = {plan_output: canonical_json(plan)}
+    extra_files = {plan_output: document_json(plan)}
     solution = result.solution
     cold_files = render_cold_verification(root, layout, solution) if solution is not None else {}
     publication = publish_grind_outcome(
