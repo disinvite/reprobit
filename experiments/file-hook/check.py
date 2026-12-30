@@ -190,6 +190,7 @@ class Runner:
         self.toolchain, self.work = toolchain, work
         self.clean, self.drive = work / "clean", work / "drive"
         write(self.clean, CLEAN)
+        (work / "xdg").mkdir(mode=0o700)
         for seat in (SRC, BUILD, TEMP):
             self.seat(seat).mkdir(parents=True)
         for name in ("bin", "include", "lib"):
@@ -210,6 +211,7 @@ class Runner:
             **OVERRIDES,
             "WINEPATH": self.environment["PATH"],
             "WINEPREFIX": str(self.work / prefix),
+            "XDG_RUNTIME_DIR": str(self.work / "xdg"),  # Wine complains at random without it
         }
 
     def make_prefix(self, prefix: str, z_drive: Path | None) -> None:

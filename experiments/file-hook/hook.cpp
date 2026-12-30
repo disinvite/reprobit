@@ -203,10 +203,17 @@ static void Follow(LPPROCESS_INFORMATION pi, DWORD flags, const wchar_t* what) {
   if (!(flags & CREATE_SUSPENDED)) ResumeThread(pi->hThread);
 }
 
+// The real folder this process was started in, set only when RBIT_CWD replaces
+// it. A child opens its current folder before it can be hooked, so it has to
+// start in a folder that exists; it switches to RBIT_CWD when the hook loads.
+static wchar_t g_startW[MAX_PATH];
+static char g_startA[MAX_PATH];
+
 static BOOL WINAPI HookProcA(LPCSTR app, LPSTR cmd, LPSECURITY_ATTRIBUTES pa,
                              LPSECURITY_ATTRIBUTES ta, BOOL inh, DWORD f,
                              LPVOID env, LPCSTR cwd, LPSTARTUPINFOA si,
                              LPPROCESS_INFORMATION pi) {
+  if (!cwd && g_startA[0]) cwd = g_startA;
   BOOL ok =
       g_procA(app, cmd, pa, ta, inh, f | CREATE_SUSPENDED, env, cwd, si, pi);
   if (ok) Follow(pi, f, L"CreateProcessA");
@@ -217,6 +224,7 @@ static BOOL WINAPI HookProcW(LPCWSTR app, LPWSTR cmd, LPSECURITY_ATTRIBUTES pa,
                              LPSECURITY_ATTRIBUTES ta, BOOL inh, DWORD f,
                              LPVOID env, LPCWSTR cwd, LPSTARTUPINFOW si,
                              LPPROCESS_INFORMATION pi) {
+  if (!cwd && g_startW[0]) cwd = g_startW;
   BOOL ok =
       g_procW(app, cmd, pa, ta, inh, f | CREATE_SUSPENDED, env, cwd, si, pi);
   if (ok) Follow(pi, f, L"CreateProcessW");
@@ -304,9 +312,12 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID) {
        ok;
   ok = Hook(k32, "CreateProcessA", HookProcA, (void**)&g_procA) && ok;
   ok = Hook(k32, "CreateProcessW", HookProcW, (void**)&g_procW) && ok;
-  if (GetEnvironmentVariableW(L"RBIT_CWD", path, MAX_PATH) &&
-      !SetCurrentDirectoryW(path))
-    Log(L"CWDFAIL", 0, 0, GetLastError(), NULL, path);
+  if (GetEnvironmentVariableW(L"RBIT_CWD", path, MAX_PATH)) {
+    if (GetCurrentDirectoryW(MAX_PATH, g_startW) >= MAX_PATH) g_startW[0] = 0;
+    if (GetCurrentDirectoryA(MAX_PATH, g_startA) >= MAX_PATH) g_startA[0] = 0;
+    if (!SetCurrentDirectoryW(path))
+      Log(L"CWDFAIL", 0, 0, GetLastError(), NULL, path);
+  }
   Log(ok ? L"ATTACH" : L"HOOKFAIL", 0, 0, 0, NULL, g_exe);
   return TRUE;  // a partial hook is reported in the log; never unload with
                 // patched code live
