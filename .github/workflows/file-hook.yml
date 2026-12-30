@@ -1,0 +1,106 @@
+name: File hook experiment
+
+# Answers one question: does the file hook in experiments/file-hook give the
+# same MSVC 4.2 results as real files, natively and under Wine? Kept apart from
+# CI so that it cannot block other work.
+on:
+  push:
+    paths:
+      - "experiments/file-hook/**"
+      - ".github/workflows/file-hook.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: file-hook-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the 32-bit hook
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile hook.dll and ftrace.exe
+        shell: cmd
+        run: experiments\file-hook\build.bat
+      - uses: actions/upload-artifact@v7
+        with:
+          name: file-hook-binaries
+          path: |
+            experiments/file-hook/hook.dll
+            experiments/file-hook/ftrace.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The native run shows that the check itself works, so that a failure in the
+  # Wine job can be blamed on Wine.
+  check:
+    name: Hook against real files / ${{ matrix.name }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2022
+          - name: Wine
+            os: ubuntu-latest
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install 32-bit Wine
+        if: runner.os == 'Linux'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wine wine32:i386
+          if ! command -v wineserver >/dev/null; then
+            mkdir -p "$RUNNER_TEMP/wine-bin"
+            ln -s "$(dpkg -L wine32:i386 | grep '/wineserver$')" "$RUNNER_TEMP/wine-bin/wineserver"
+            echo "$RUNNER_TEMP/wine-bin" >> "$GITHUB_PATH"
+          fi
+          wine --version
+      - run: python -m pip install -e .
+      # Same key as ci.yml, which also saves the entry. A miss only means a
+      # fresh download here.
+      - name: Restore the authenticated compiler
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/archaic-msvc42
+          key: msvc42-v1-${{ runner.os }}-${{ hashFiles('src/reprobit/msvc42_provision.py', 'src/reprobit/toolchains.py', 'runtime/**') }}
+      - name: Provision and authenticate the external compiler
+        run: rbit toolchain provision --destination "$RUNNER_TEMP/archaic-msvc42" --no-save
+      - uses: actions/download-artifact@v8
+        with:
+          name: file-hook-binaries
+          path: experiments/file-hook
+      - name: Compare hooked builds with normal builds
+        run: >-
+          python experiments/file-hook/check.py
+          --toolchain-root "$RUNNER_TEMP/archaic-msvc42"
+          --work "$RUNNER_TEMP/file-hook"
+      - name: Upload hook logs only
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: file-hook-logs-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/file-hook/hooked/*/*.log
+            ${{ runner.temp }}/file-hook/hooked/*/map
+          if-no-files-found: warn
+          retention-days: 7
