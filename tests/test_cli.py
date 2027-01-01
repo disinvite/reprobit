@@ -6052,7 +6052,7 @@ def test_report_and_cmake_module_commands(
         proof=proof,
         target_results={"program": True},
         target_artifacts={"program": (len(b"expected"), target_digest)},
-    )
+    ).sealed()[0]
     report_json = tmp_path / "report.json"
     write_report_json(report, report_json)
     report_html = tmp_path / "report.html"

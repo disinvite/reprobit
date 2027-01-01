@@ -14,7 +14,7 @@ import pytest
 import reprobit.action_summary as action_summary_module
 import reprobit.engine as engine_module
 import reprobit.project_execution as cli_build_module
-from reprobit.action_summary import main, publish_action_completion
+from reprobit.action_summary import _rendered_report_html, main, publish_action_completion
 from reprobit.build import BuildPlan
 from reprobit.cli_build import command_verify
 from reprobit.cli_output import CLIOutput
@@ -256,7 +256,7 @@ def _fixture_report() -> Report:
         ),
         evidence=proof.summary,
         proof=proof,
-    )
+    ).sealed()[0]
 
 
 def test_action_summary_writes_outputs(tmp_path: Path, monkeypatch: object) -> None:
@@ -371,6 +371,8 @@ def test_action_summary_preserves_failure_evidence_and_rejects_false_success(
         report,
         report_path=report_path,
         html_path=html_path,
+        expected_json=canonical_json(report),
+        expected_html=_rendered_report_html(report, report_path, html_path),
         receipt_path=receipt_path,
         nonce=nonce,
     )
@@ -463,7 +465,7 @@ def test_action_summary_bounds_and_escapes_the_underlying_failure(
     assert "\x1b" not in summary_text
 
 
-def test_action_completion_and_summary_render_each_canonical_report_once(
+def test_action_completion_and_summary_never_repeat_a_conversion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     report_path = tmp_path / "report.json"
@@ -492,6 +494,8 @@ def test_action_completion_and_summary_render_each_canonical_report_once(
                     report,
                     report_path=report_path,
                     html_path=html_path,
+                    expected_json=canonical_json(report),
+                    expected_html=html_path.read_bytes(),
                     receipt_path=receipt_path,
                     nonce="9" * 64,
                 )
@@ -508,8 +512,11 @@ def test_action_completion_and_summary_render_each_canonical_report_once(
                     )
                     == 0
                 )
-            assert sum(isinstance(call.args[0], Report) for call in serialize.call_args_list) == 1
-            assert render.call_count == 1
+            # Completion is given the files' bytes. The summary makes them again to compare.
+            expected = 0 if phase == "completion" else 1
+            conversions = sum(isinstance(call.args[0], Report) for call in serialize.call_args_list)
+            assert conversions == expected
+            assert render.call_count == expected
 
     assert json.loads(receipt_path.read_bytes()) == {
         "schema_version": 1,
@@ -538,6 +545,8 @@ def test_action_summary_refuses_a_stale_report_from_another_invocation(
         report,
         report_path=report_path,
         html_path=report_path.with_suffix(".html"),
+        expected_json=canonical_json(report),
+        expected_html=_rendered_report_html(report, report_path, report_path.with_suffix(".html")),
         receipt_path=receipt_path,
         nonce=previous_nonce,
     )
@@ -574,6 +583,10 @@ def test_action_completion_requires_the_matching_html_report(tmp_path: Path) -> 
             report,
             report_path=report_path,
             html_path=report_path.with_suffix(".html"),
+            expected_json=canonical_json(report),
+            expected_html=_rendered_report_html(
+                report, report_path, report_path.with_suffix(".html")
+            ),
             receipt_path=tmp_path / "completion.json",
             nonce="3" * 64,
         )
@@ -595,6 +608,8 @@ def test_policy_rejection_still_publishes_current_negative_report(
         report,
         report_path=report_path,
         html_path=report_path.with_suffix(".html"),
+        expected_json=canonical_json(report),
+        expected_html=_rendered_report_html(report, report_path, report_path.with_suffix(".html")),
         receipt_path=receipt_path,
         nonce="4" * 64,
     )
@@ -635,6 +650,8 @@ def test_action_refuses_tampered_authorized_quarantine(tmp_path: Path, monkeypat
         report,
         report_path=report_path,
         html_path=report_path.with_suffix(".html"),
+        expected_json=canonical_json(report),
+        expected_html=_rendered_report_html(report, report_path, report_path.with_suffix(".html")),
         receipt_path=receipt_path,
         nonce="5" * 64,
     )

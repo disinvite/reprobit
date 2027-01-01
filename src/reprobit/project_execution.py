@@ -773,6 +773,8 @@ def _execute_verify(
                 result.report,
                 report_path=report_json,
                 html_path=report_html,
+                expected_json=result.report_payloads[report_json],
+                expected_html=result.report_payloads[report_html],
                 receipt_path=action_receipt,
                 nonce=request.action_nonce,
             )

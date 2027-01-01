@@ -20,7 +20,10 @@ def render_explorer(
     """Embed display data as inert escaped text, never executable JavaScript."""
 
     data = build_explorer_data(report, context=context)
-    serialized = json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+    # Sorted, so the page is the same when made again from the saved JSON.
+    serialized = json.dumps(data, ensure_ascii=True, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
     payload = base64.b64encode(gzip.compress(serialized, compresslevel=6, mtime=0)).decode("ascii")
     evidence_link = (
         f'<a class="ex-back" href="{escape(canonical_json_href)}">Full JSON evidence</a>'

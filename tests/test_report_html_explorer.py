@@ -11,7 +11,6 @@ from test_report import failure_report
 from reprobit.report import Report
 from reprobit.report_html_explorer_style import EXPLORER_SCRIPT
 from reprobit.report_io import render_report_html
-from reprobit.strict_json import canonical_json
 
 
 class ExplorerDocument(HTMLParser):
@@ -90,7 +89,8 @@ def test_captured_explorer_renders_identically_after_json_roundtrip_without_file
             ]
         }
     )
-    reread = Report.model_validate_json(canonical_json(report))
+    report, payload_json = report.sealed()
+    reread = Report.model_validate_json(payload_json)
     # Rendering has no dependency on a surviving build directory or network.
     from unittest.mock import patch
 

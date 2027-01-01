@@ -144,6 +144,13 @@ def canonical_json(value: Any) -> bytes:
     return (encoded + "\n").encode("utf-8")
 
 
+def join_canonical_json(members: Mapping[str, bytes]) -> bytes:
+    """Build the canonical JSON of an object from that of its members."""
+
+    items = (canonical_json(name)[:-1] + b":" + members[name][:-1] for name in sorted(members))
+    return b"{" + b",".join(items) + b"}\n"
+
+
 __all__ = [
     "DuplicateKeyError",
     "JsonScalar",
@@ -151,6 +158,7 @@ __all__ = [
     "NonFiniteNumberError",
     "StrictJSONError",
     "canonical_json",
+    "join_canonical_json",
     "strict_load",
     "strict_load_bytes",
     "strict_loads",

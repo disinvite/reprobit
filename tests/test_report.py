@@ -567,7 +567,7 @@ def test_report_is_deterministic_and_canonical(
         proof=proof,
         target_results={"program": True},
         target_artifacts={"program": (100, digest(b"oracle"))},
-    )
+    ).sealed()[0]
     second = Report.from_bundle(
         bundle(),
         verdict,
@@ -575,7 +575,7 @@ def test_report_is_deterministic_and_canonical(
         proof=proof,
         target_results={"program": True},
         target_artifacts={"program": (100, digest(b"oracle"))},
-    )
+    ).sealed()[0]
     assert first == second
     assert first.verdict.clean
     assert first.evidence == evidence
@@ -1447,7 +1447,7 @@ def test_report_identity_rejects_public_verdict_and_timing_tampering() -> None:
         target_results={"program": True},
         target_artifacts={"program": (100, digest(b"oracle"))},
         timings=(StageTiming(stage="build", seconds=1.0),),
-    )
+    ).sealed()[0]
     rendered = render_report_html(report)
     assert "No interventions recorded" not in rendered
     assert 'id="cost-class-chart-title"' in rendered
@@ -1613,7 +1613,7 @@ def failure_report(
         proof=proof,
         target_results={"program": mismatch_offset is None},
         target_artifacts={"program": (candidate_size, candidate)},
-    )
+    ).sealed()[0]
     return Report.model_validate_json(canonical_json(report))
 
 
@@ -1701,7 +1701,7 @@ def test_evidence_digest_changes_final_run_identity() -> None:
         target_results={"program": True},
         target_artifacts={"program": (100, digest(b"oracle"))},
         run_binding=binding,
-    )
+    ).sealed()[0]
     second = Report.from_bundle(
         bundle(),
         verdict,
@@ -1710,7 +1710,7 @@ def test_evidence_digest_changes_final_run_identity() -> None:
         target_results={"program": True},
         target_artifacts={"program": (100, digest(b"oracle"))},
         run_binding=binding,
-    )
+    ).sealed()[0]
     assert first.proof.digest != second.proof.digest
     assert first.run_id != second.run_id
 
@@ -1741,11 +1741,17 @@ def test_report_writer_refuses_a_redirected_destination(tmp_path: Path) -> None:
 
 
 def test_proof_payload_refuses_an_unbound_digest() -> None:
-    proof = proof_report()
-    payload = proof.model_dump(exclude_computed_fields=True)
-    payload["digest"] = digest(b"forged")
-    with pytest.raises(ValidationError, match="does not bind"):
-        ProofReport.model_validate(payload)
+    payload = failure_report().model_dump(mode="json", exclude_computed_fields=True)
+    payload["proof"]["digest"] = digest(b"forged").model_dump(mode="json")
+    with pytest.raises(ValidationError, match="evidence digest does not bind"):
+        Report.model_validate_json(canonical_json(payload))
+
+
+def test_sealed_report_comes_with_the_bytes_that_are_written() -> None:
+    draft = failure_report().with_exploration({"b": (1, None), "a": "é"})
+    report, payload = draft.sealed()
+    assert payload == canonical_json(report)
+    assert Report.model_validate_json(payload).run_id == report.run_id
 
 
 def test_proof_payload_requires_the_runtime_receipt_preimage() -> None:

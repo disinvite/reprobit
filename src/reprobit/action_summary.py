@@ -216,6 +216,8 @@ def publish_action_completion(
     *,
     report_path: Path,
     html_path: Path,
+    expected_json: bytes,
+    expected_html: bytes,
     receipt_path: Path,
     nonce: str,
 ) -> None:
@@ -231,8 +233,6 @@ def publish_action_completion(
     paths = (report_path, html_path, receipt_path)
     if any(character in str(path) for path in paths for character in ("\r", "\n")):
         raise ValueError("Action report or receipt path contains a forbidden line break")
-    expected_json = canonical_json(report)
-    expected_html = _rendered_report_html(report, report_path, html_path)
     report_root, report_relative = _secure_location(report_path)
     html_root, html_relative = _secure_location(html_path)
     received_json, _ = read_relative_file(report_root, report_relative)

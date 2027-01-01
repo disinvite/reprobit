@@ -7,7 +7,7 @@ from enum import StrEnum
 from itertools import pairwise
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from reprobit.costs import CostBreakdown, calculate_cost, intervention_cost_row_digest
 from reprobit.model import (
@@ -25,7 +25,7 @@ from reprobit.model import (
     quarantine_proof_binding,
 )
 from reprobit.schema import MsvcRelease, ProjectBundle
-from reprobit.strict_json import canonical_json, strict_loads
+from reprobit.strict_json import canonical_json, join_canonical_json
 
 
 class ToolSummary(StrictModel):
@@ -377,9 +377,14 @@ class ComponentIdentity(StrictModel):
     digest: Digest
 
 
-def _canonical_item_key(item: StrictModel) -> tuple[str, bytes]:
-    identifier = getattr(item, "id", "")
-    return str(identifier), canonical_json(item)
+# Stands in for a digest until `Report.sealed()` computes it.
+_UNSEALED = Digest(value="0" * 64)
+
+
+def _canonical_item_key(item: StrictModel) -> str:
+    """Order items by id, or by content for audit issues, which have none."""
+
+    return getattr(item, "id", None) or canonical_json(item).decode()
 
 
 def _contains_content_receipt(value: object, digest: Digest, size: int) -> bool:
@@ -604,16 +609,6 @@ class ProofReport(StrictModel):
         self._require_acyclic_artifacts(artifacts)
         self._require_forward_producer_stages(artifacts)
         self._require_acyclic_provenance(nodes)
-        material = self.model_dump(
-            mode="json",
-            by_alias=True,
-            exclude={"digest"},
-            exclude_none=True,
-            exclude_computed_fields=True,
-        )
-        expected = Digest.from_bytes(canonical_json(material))
-        if self.digest != expected:
-            raise ValueError("proof-report evidence digest does not bind its payload")
         return self
 
     @staticmethod
@@ -668,7 +663,7 @@ class ProofReport(StrictModel):
         package: ComponentIdentity,
         supplemental_outputs: tuple[SupplementalOutputSummary, ...] = (),
     ) -> ProofReport:
-        """Canonicalize a runtime proof payload and bind it to one digest."""
+        """Order a runtime proof payload. `Report.sealed()` fills in its digest."""
 
         ordered_artifacts = tuple(sorted(artifacts, key=_canonical_item_key))
         ordered_provenance = tuple(sorted(provenance, key=_canonical_item_key))
@@ -677,24 +672,8 @@ class ProofReport(StrictModel):
         ordered_supplemental = tuple(sorted(supplemental_outputs, key=_canonical_item_key))
         ordered_issues = tuple(sorted(audit_issues, key=_canonical_item_key))
         ordered_providers = tuple(sorted(providers, key=_canonical_item_key))
-        digest = Digest.from_bytes(
-            canonical_json(
-                {
-                    "runtime": runtime,
-                    "artifacts": ordered_artifacts,
-                    "provenance": ordered_provenance,
-                    "certificates": ordered_certificates,
-                    "producers": ordered_producers,
-                    "supplemental_outputs": ordered_supplemental,
-                    "audit_issues": ordered_issues,
-                    "adapter": adapter,
-                    "providers": ordered_providers,
-                    "package": package,
-                }
-            )
-        )
         return cls(
-            digest=digest,
+            digest=_UNSEALED,
             runtime=runtime,
             artifacts=ordered_artifacts,
             provenance=ordered_provenance,
@@ -788,18 +767,8 @@ class Report(StrictModel):
     previous: PreviousComparison | None = None
     exploration: dict[str, object] = Field(default_factory=dict)
 
-    @field_validator("exploration", mode="before")
-    @classmethod
-    def exploration_is_canonical_json(cls, value: object) -> object:
-        """Bind portable presentation context without widening proof claims."""
-
-        normalized = strict_loads(canonical_json(value))
-        if not isinstance(normalized, dict):
-            raise ValueError("report exploration must be a JSON object")
-        return normalized
-
     @model_validator(mode="after")
-    def evidence_summary_matches_payload(self) -> Report:
+    def evidence_summary_matches_payload(self, info: ValidationInfo) -> Report:
         if self.targets != tuple(sorted(self.targets, key=lambda item: item.id)) or len(
             {item.id for item in self.targets}
         ) != len(self.targets):
@@ -813,27 +782,7 @@ class Report(StrictModel):
         unknown_cost_targets = cost_targets - target_ids
         if unknown_cost_targets:
             raise ValueError(f"report costs name unknown targets: {sorted(unknown_cost_targets)}")
-        declarations = self.exploration.get("declarations", {})
-        if not isinstance(declarations, dict):
-            raise ValueError("report exploration declarations must be a JSON object")
-        cost_rows = {item.intervention_id: item for item in self.costs.interventions}
-        for identity, declaration in declarations.items():
-            cost_row = cost_rows.get(identity)
-            if cost_row is None or not isinstance(declaration, dict):
-                raise ValueError("report exploration declaration names an unknown intervention")
-            authority = Digest.from_bytes(
-                canonical_json(
-                    {
-                        "schema": "reprobit-intervention-authority-v1",
-                        "intervention": declaration,
-                    }
-                )
-            )
-            if (
-                declaration.get("id") != identity
-                or authority != cost_row.intervention_authority_digest
-            ):
-                raise ValueError("report exploration declaration differs from its cost authority")
+        self._require_bound_declarations()
         certificate_intervention_ids = [item.intervention_id for item in self.proof.certificates]
         if len(certificate_intervention_ids) != len(set(certificate_intervention_ids)):
             raise ValueError("report requires exactly one certificate per intervention")
@@ -971,17 +920,37 @@ class Report(StrictModel):
             if tool is None or tool.digest != producer.tool_digest:
                 raise ValueError("report producer differs from its locked tool")
         self._require_bound_quarantines()
-        identity_material = self.model_dump(
-            mode="json",
-            by_alias=True,
-            exclude={"run_id"},
-            exclude_none=True,
-            exclude_computed_fields=True,
-        )
-        expected_run_id = Digest.from_bytes(canonical_json(identity_material))
-        if self.run_id != expected_run_id:
-            raise ValueError("report run_id does not bind its complete public payload")
+        # A report this process assembles gets its digests from `sealed()`.
+        if info.mode == "json":
+            sealed, _ = self.sealed()
+            if self.proof.digest != sealed.proof.digest:
+                raise ValueError("proof-report evidence digest does not bind its payload")
+            if self.run_id != sealed.run_id:
+                raise ValueError("report run_id does not bind its complete public payload")
         return self
+
+    def _require_bound_declarations(self) -> None:
+        declarations = self.exploration.get("declarations", {})
+        if not isinstance(declarations, dict):
+            raise ValueError("report exploration declarations must be a JSON object")
+        cost_rows = {item.intervention_id: item for item in self.costs.interventions}
+        for identity, declaration in declarations.items():
+            cost_row = cost_rows.get(identity)
+            if cost_row is None or not isinstance(declaration, dict):
+                raise ValueError("report exploration declaration names an unknown intervention")
+            authority = Digest.from_bytes(
+                canonical_json(
+                    {
+                        "schema": "reprobit-intervention-authority-v1",
+                        "intervention": declaration,
+                    }
+                )
+            )
+            if (
+                declaration.get("id") != identity
+                or authority != cost_row.intervention_authority_digest
+            ):
+                raise ValueError("report exploration declaration differs from its cost authority")
 
     def _require_bound_quarantines(self) -> None:
         if not self.verdict.quarantines:
@@ -1085,30 +1054,11 @@ class Report(StrictModel):
         previous: PreviousComparison | None = None,
         exploration: dict[str, object] | None = None,
     ) -> Report:
-        """Bind every public report field into a consumer-recomputable run ID."""
+        """Check every public report field. `sealed()` fills in the run ID."""
 
-        ordered_timings = tuple(sorted(timings, key=lambda item: item.stage))
-        cache_summary = cache or CacheSummary()
-        identity_material = {
-            "schema_version": 2,
-            "project_id": project_id,
-            "runtime_binding": runtime_binding,
-            "toolchain": toolchain,
-            "paths": paths,
-            "verdict": verdict,
-            "costs": costs,
-            "targets": targets,
-            "evidence": evidence,
-            "proof": proof,
-            "timings": ordered_timings,
-            "cache": cache_summary,
-            "exploration": exploration or {},
-        }
-        if previous is not None:
-            identity_material["previous"] = previous
         return cls(
             project_id=project_id,
-            run_id=Digest.from_bytes(canonical_json(identity_material)),
+            run_id=_UNSEALED,
             runtime_binding=runtime_binding,
             toolchain=toolchain,
             paths=paths,
@@ -1117,30 +1067,43 @@ class Report(StrictModel):
             targets=targets,
             evidence=evidence,
             proof=proof,
-            timings=ordered_timings,
-            cache=cache_summary,
+            timings=tuple(sorted(timings, key=lambda item: item.stage)),
+            cache=cache or CacheSummary(),
             previous=previous,
             exploration=exploration or {},
         )
 
     def with_exploration(self, context: dict[str, object]) -> Report:
-        """Return a report whose run ID also binds its visual exploration context."""
+        """Return a report with other viewer data, to be sealed afterwards."""
 
-        return type(self).create(
-            project_id=self.project_id,
-            runtime_binding=self.runtime_binding,
-            toolchain=self.toolchain,
-            paths=self.paths,
-            verdict=self.verdict,
-            costs=self.costs,
-            targets=self.targets,
-            evidence=self.evidence,
-            proof=self.proof,
-            timings=self.timings,
-            cache=self.cache,
-            previous=self.previous,
-            exploration=context,
+        return self.model_copy(update={"exploration": context, "run_id": _UNSEALED})
+
+    def sealed(self) -> tuple[Report, bytes]:
+        """Convert the report to JSON once, and bind its digests to that text."""
+
+        self._require_bound_declarations()
+        payload = self.model_dump(
+            mode="json",
+            by_alias=True,
+            exclude={"exploration"},
+            exclude_none=True,
+            exclude_computed_fields=True,
         )
+        # `exploration` skips model_dump so that canonical_json can refuse bad values.
+        # Pydantic would quietly change them: NaN to null, number keys and bytes to text.
+        payload["exploration"] = self.exploration
+        proof = {name: canonical_json(value) for name, value in payload.pop("proof").items()}
+        del proof["digest"], payload["run_id"]
+        digest = Digest.from_bytes(join_canonical_json(proof))
+        proof["digest"] = canonical_json(digest)
+        members = {name: canonical_json(value) for name, value in payload.items()}
+        members["proof"] = join_canonical_json(proof)
+        run_id = Digest.from_bytes(join_canonical_json(members))
+        members["run_id"] = canonical_json(run_id)
+        report = self.model_copy(
+            update={"run_id": run_id, "proof": self.proof.model_copy(update={"digest": digest})}
+        )
+        return report, join_canonical_json(members)
 
     @classmethod
     def from_bundle(

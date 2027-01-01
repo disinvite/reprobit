@@ -94,7 +94,7 @@ def _report(project: ProjectBundle) -> Report:
         proof=proof,
         target_results={"program": True},
         target_artifacts={"program": (100, digest(b"oracle"))},
-    )
+    ).sealed()[0]
 
 
 def test_source_inventory_includes_units_without_object_adjustments() -> None:
@@ -123,10 +123,10 @@ def test_source_inventory_includes_units_without_object_adjustments() -> None:
 
 def test_source_inventory_is_bound_to_the_saved_report() -> None:
     report = _report(_planned_bundle())
-    payload = report.model_dump(exclude_computed_fields=True)
+    payload = report.model_dump(mode="json", exclude_computed_fields=True)
     payload["exploration"]["translation_units"][0]["source_path"] = "src/another.cpp"
     with pytest.raises(ValidationError, match="complete public payload"):
-        Report.model_validate(payload)
+        Report.model_validate_json(canonical_json(payload))
 
 
 def test_source_inventory_is_empty_without_a_reviewed_build_plan() -> None:

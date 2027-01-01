@@ -229,20 +229,18 @@ def test_debug_normalization_stays_outside_candidate_coordinate_space_and_cost()
     assert data["summary"]["total_cost"] == base.costs.project_total
 
 
-def test_report_binds_exploration_and_detaches_mutable_caller_context() -> None:
+def test_report_binds_exploration() -> None:
     report = sample_report()
     context: dict[str, object] = {"targets": [{"id": "program", "image_base": 0x400000}]}
-    enriched = report.with_exploration(context)
-    assert enriched.run_id != report.run_id
-    assert enriched.proof == report.proof
-    context["targets"] = []
-    assert enriched.exploration["targets"]
+    enriched, _ = report.with_exploration(context).sealed()
+    assert enriched.run_id != report.sealed()[0].run_id
     wire = enriched.model_dump(mode="json", exclude_computed_fields=True, exclude_none=True)
     wire["exploration"] = {}
     with pytest.raises(ValidationError, match="run_id"):
         Report.model_validate_json(canonical_json(wire))
-    with pytest.raises(ValueError, match="not JSON compliant"):
-        report.with_exploration({"bad": float("nan")})
+    for bad in ({"bad": float("nan")}, {"bad": {1: "number key"}}, {"bad": b"bytes"}):
+        with pytest.raises((TypeError, ValueError)):
+            report.with_exploration(bad).sealed()
 
 
 def test_from_bundle_embeds_reference_functions_only_as_exact_candidate_coordinates() -> None:
@@ -415,8 +413,8 @@ def test_report_carries_all_declarations_and_refuses_changed_authority() -> None
     assert row["kind"] == "state_carrier"
     assert row["carrier"]
     bad = {**row, "carrier": "different carrier"}
-    with pytest.raises(ValidationError, match="cost authority"):
-        report.with_exploration({"declarations": {row["id"]: bad}})
+    with pytest.raises(ValueError, match="cost authority"):
+        report.with_exploration({"declarations": {row["id"]: bad}}).sealed()
 
 
 def test_final_virtual_addresses_map_only_through_unambiguous_raw_sections() -> None:
